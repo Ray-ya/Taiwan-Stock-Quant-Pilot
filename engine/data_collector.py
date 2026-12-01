@@ -8,6 +8,7 @@ import datetime
 import io
 import json
 import ssl
+import time
 import urllib.request
 from typing import Dict, List, Any
 
@@ -31,38 +32,43 @@ def fetch_twse_daily_quotes() -> Dict[str, Dict[str, Any]]:
     }
     req = urllib.request.Request(url, headers=headers)
     results = {}
-    try:
-        with urllib.request.urlopen(req, context=CTX, timeout=15) as resp:
-            content = resp.read().decode("utf-8-sig", errors="ignore")
-            reader = csv.reader(io.StringIO(content))
-            header = next(reader, None)
-            for row in reader:
-                if len(row) < 9:
-                    continue
-                code = row[1].strip()
-                name = row[2].strip()
-                try:
-                    volume = int(float(row[3].replace(",", ""))) // 1000  # 成交張數
-                    open_p = float(row[5].replace(",", "")) if row[5] not in ["--", ""] else 0.0
-                    high_p = float(row[6].replace(",", "")) if row[6] not in ["--", ""] else 0.0
-                    low_p = float(row[7].replace(",", "")) if row[7] not in ["--", ""] else 0.0
-                    close_p = float(row[8].replace(",", "")) if row[8] not in ["--", ""] else 0.0
-                    change_p = float(row[9].replace(",", "").replace("+", "")) if row[9] not in ["--", ""] else 0.0
-                    
-                    results[code] = {
-                        "code": code,
-                        "name": name,
-                        "volume": volume,
-                        "open": open_p,
-                        "high": high_p,
-                        "low": low_p,
-                        "close": close_p,
-                        "change": change_p
-                    }
-                except Exception:
-                    continue
-    except Exception as e:
-        print(f"[Warn] fetch_twse_daily_quotes error: {e}")
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, context=CTX, timeout=20) as resp:
+                content = resp.read().decode("utf-8-sig", errors="ignore")
+                reader = csv.reader(io.StringIO(content))
+                header = next(reader, None)
+                for row in reader:
+                    if len(row) < 9:
+                        continue
+                    code = row[1].strip()
+                    name = row[2].strip()
+                    try:
+                        volume = int(float(row[3].replace(",", ""))) // 1000  # 成交張數
+                        open_p = float(row[5].replace(",", "")) if row[5] not in ["--", ""] else 0.0
+                        high_p = float(row[6].replace(",", "")) if row[6] not in ["--", ""] else 0.0
+                        low_p = float(row[7].replace(",", "")) if row[7] not in ["--", ""] else 0.0
+                        close_p = float(row[8].replace(",", "")) if row[8] not in ["--", ""] else 0.0
+                        change_p = float(row[9].replace(",", "").replace("+", "")) if row[9] not in ["--", ""] else 0.0
+
+                        results[code] = {
+                            "code": code,
+                            "name": name,
+                            "volume": volume,
+                            "open": open_p,
+                            "high": high_p,
+                            "low": low_p,
+                            "close": close_p,
+                            "change": change_p
+                        }
+                    except Exception:
+                        continue
+                if results:
+                    return results
+        except Exception as e:
+            print(f"[Warn] fetch_twse_daily_quotes error (attempt {attempt + 1}/3): {e}")
+            if attempt < 2:
+                time.sleep(2)
     return results
 
 def fetch_twse_institutional_investors(days_back: int = 5) -> Dict[str, Dict[str, Any]]:
